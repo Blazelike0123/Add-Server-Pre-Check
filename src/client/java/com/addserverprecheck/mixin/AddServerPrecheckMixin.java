@@ -70,7 +70,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
         super(title);
     }
 
-    // Intercept Minecraft's original Done button.
     @Inject(
             method = "onAdd",
             at = @At("HEAD"),
@@ -78,8 +77,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
     )
     private void addserverprecheck$checkBeforeAdding(CallbackInfo ci) {
 
-        // Allow Minecraft to add the server after successful validation
-        // or when the player chooses Add Anyway.
         if (this.addserverprecheck$allowNextAdd) {
             this.addserverprecheck$allowNextAdd = false;
             return;
@@ -92,7 +89,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
         }
     }
 
-    // Restore the loading state if the screen is resized.
     @Inject(method = "init", at = @At("TAIL"))
     private void addserverprecheck$restoreLoadingState(CallbackInfo ci) {
 
@@ -101,16 +97,12 @@ public abstract class AddServerPrecheckMixin extends Screen {
         }
     }
 
-    // Update the pinger and check the validation timeout.
     @Inject(
             method = "extractRenderState",
             at = @At("HEAD")
     )
     private void addserverprecheck$tickValidation(
             GuiGraphicsExtractor graphics,
-            int mouseX,
-            int mouseY,
-            float partialTick,
             CallbackInfo ci
     ) {
 
@@ -118,7 +110,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
             return;
         }
 
-        // Tick the pinger only after its background initialization finishes.
         if (this.addserverprecheck$pingerReady
                 && this.addserverprecheck$pinger != null) {
 
@@ -130,7 +121,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
             ServerData.State state =
                     this.addserverprecheck$probeData.state();
 
-            // Legacy servers can respond using Minecraft's old ping.
             if (state == ServerData.State.SUCCESSFUL
                     || state == ServerData.State.INCOMPATIBLE) {
 
@@ -138,8 +128,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
                 return;
             }
 
-            // Minecraft marks a completed status-ping failure as UNREACHABLE.
-            // Handle it immediately instead of waiting for our 10-second timeout.
             if (state == ServerData.State.UNREACHABLE) {
                 this.addserverprecheck$finishFailure(
                         "unreachable",
@@ -149,7 +137,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
             }
         }
 
-        // Stop waiting after 10 seconds.
         if (Util.getMillis() - this.addserverprecheck$checkStartedAt
                 >= addserverprecheck$CHECK_TIMEOUT) {
 
@@ -160,7 +147,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
         }
     }
 
-    // Prevent Escape from closing the form during validation.
     @Inject(
             method = "onClose",
             at = @At("HEAD"),
@@ -175,7 +161,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
         }
     }
 
-    // Begin server validation.
     @Unique
     private void addserverprecheck$beginCheck() {
 
@@ -189,11 +174,9 @@ public abstract class AddServerPrecheckMixin extends Screen {
 
         this.addserverprecheck$checkedAddress = address.trim();
 
-        // Save the entered information.
         this.serverData.name = name;
         this.serverData.ip = address;
 
-        // Create separate temporary server data for validation.
         ServerData localProbeData = new ServerData(
                 name,
                 address,
@@ -202,18 +185,14 @@ public abstract class AddServerPrecheckMixin extends Screen {
 
         this.addserverprecheck$probeData = localProbeData;
 
-        // Create Minecraft's server pinger.
         ServerStatusPinger localPinger = new ServerStatusPinger();
 
         this.addserverprecheck$pinger = localPinger;
 
-        // Capture Minecraft's client instance.
         var client = this.minecraft;
 
-        // Lock all controls and immediately display the white animation.
         this.addserverprecheck$applyLoadingState();
 
-        // DNS resolution and pinger initialization run on a background thread.
         Thread validationThread = new Thread(() -> {
 
             try {
@@ -221,10 +200,8 @@ public abstract class AddServerPrecheckMixin extends Screen {
                 localPinger.pingServer(
                         localProbeData,
 
-                        // No persistent data needs to be saved.
                         () -> {},
 
-                        // Minecraft received a valid server pong.
                         () -> client.execute(() -> {
 
                             if (this.addserverprecheck$pinger == localPinger
@@ -237,7 +214,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
                         EventLoopGroupHolder.remote(false)
                 );
 
-                // Notify the Minecraft thread that initialization finished.
                 client.execute(() ->
                         this.addserverprecheck$handlePingerReady(
                                 localPinger,
@@ -286,14 +262,12 @@ public abstract class AddServerPrecheckMixin extends Screen {
         validationThread.start();
     }
 
-    // Called on Minecraft's main thread when pinger initialization finishes.
     @Unique
     private void addserverprecheck$handlePingerReady(
             ServerStatusPinger pinger,
             ServerData probeData
     ) {
 
-        // If this validation already ended, clean up its pinger.
         if (this.addserverprecheck$pinger != pinger
                 || !this.addserverprecheck$checking) {
 
@@ -310,7 +284,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
 
         this.addserverprecheck$pingerReady = true;
 
-        // A legacy server may already have responded.
         if (probeData.state() == ServerData.State.INCOMPATIBLE
                 || probeData.state() == ServerData.State.SUCCESSFUL) {
 
@@ -318,7 +291,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
             return;
         }
 
-        // A fast connection refusal can arrive before the first screen tick.
         if (probeData.state() == ServerData.State.UNREACHABLE) {
             this.addserverprecheck$finishFailure(
                     "unreachable",
@@ -327,7 +299,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
             return;
         }
 
-        // Minecraft uses this message when the address cannot be resolved.
         if (this.addserverprecheck$isUnknownHostResult(probeData)) {
 
             this.addserverprecheck$finishFailure(
@@ -337,7 +308,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
         }
     }
 
-    // Detect Minecraft's unresolved-host result.
     @Unique
     private boolean addserverprecheck$isUnknownHostResult(
             ServerData data
@@ -356,11 +326,9 @@ public abstract class AddServerPrecheckMixin extends Screen {
         return actualMessage.equals(expectedMessage);
     }
 
-    // Disable all interactive controls and display the animated dots.
     @Unique
     private void addserverprecheck$applyLoadingState() {
 
-        // Disable buttons, text fields and the resource-pack option.
         for (var child : this.children()) {
 
             if (child instanceof AbstractWidget widget) {
@@ -368,20 +336,17 @@ public abstract class AddServerPrecheckMixin extends Screen {
             }
         }
 
-        // Make sure both text fields cannot be edited.
         this.nameEdit.setEditable(false);
         this.nameEdit.setFocused(false);
 
         this.ipEdit.setEditable(false);
         this.ipEdit.setFocused(false);
 
-        // Replace Done's text with an empty message.
         this.addButton.setMessage(Component.empty());
         this.addButton.active = false;
 
         this.clearFocus();
 
-        // Add the white Minecraft-style animated dots.
         WhiteLoadingDotsWidget dots =
                 new WhiteLoadingDotsWidget(this.font);
 
@@ -395,7 +360,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
         this.addRenderableWidget(dots);
     }
 
-    // The server responded successfully.
     @Unique
     private void addserverprecheck$finishSuccess() {
 
@@ -407,14 +371,12 @@ public abstract class AddServerPrecheckMixin extends Screen {
 
         this.addserverprecheck$cleanupPinger();
 
-        // Execute Minecraft's original Done action.
         this.addserverprecheck$allowNextAdd = true;
 
         ((ManageServerScreenAccessor) (Object) this)
                 .addserverprecheck$invokeOnAdd();
     }
 
-    // Show the appropriate error message.
     @Unique
     private void addserverprecheck$finishFailure(
             String reason,
@@ -427,13 +389,10 @@ public abstract class AddServerPrecheckMixin extends Screen {
 
         this.addserverprecheck$checking = false;
 
-        // Don't clean up while background initialization is still running.
-        // It will be cleaned up when the background thread finishes.
         if (!startupStillRunning) {
             this.addserverprecheck$cleanupPinger();
         }
 
-        // Preserve the player's entered information.
         this.serverData.name = this.nameEdit.getValue();
         this.serverData.ip = this.ipEdit.getValue();
 
@@ -514,18 +473,15 @@ public abstract class AddServerPrecheckMixin extends Screen {
                 new ConfirmScreen(
                         confirmed -> {
 
-                            // Preserve both fields before returning to the form.
                             this.serverData.name = this.nameEdit.getValue();
                             this.serverData.ip = this.ipEdit.getValue();
 
-                            // Return to the original Add Server screen.
                             this.minecraft.gui.setScreen(
                                     (Screen) (Object) this
                             );
 
                             if (confirmed) {
 
-                                // The player chose Add Anyway.
                                 this.addserverprecheck$allowNextAdd = true;
 
                                 ((ManageServerScreenAccessor)
@@ -543,7 +499,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
         );
     }
 
-    // Detect localhost and loopback IP addresses.
     @Unique
     private boolean addserverprecheck$isLoopbackAddress(
             String enteredAddress
@@ -555,14 +510,12 @@ public abstract class AddServerPrecheckMixin extends Screen {
 
         String host = enteredAddress.trim();
 
-        // Handle IPv6 addresses with square brackets.
         if (host.startsWith("[") && host.contains("]")) {
 
             host = host.substring(1, host.indexOf(']'));
 
         } else {
 
-            // Remove a port from ordinary hostname:port addresses.
             int firstColon = host.indexOf(':');
             int lastColon = host.lastIndexOf(':');
 
@@ -571,7 +524,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
             }
         }
 
-        // Ignore a trailing DNS dot.
         while (host.endsWith(".")) {
             host = host.substring(0, host.length() - 1);
         }
@@ -584,7 +536,6 @@ public abstract class AddServerPrecheckMixin extends Screen {
                 || host.equals("0:0:0:0:0:0:0:1");
     }
 
-    // Release the server pinger and temporary data.
     @Unique
     private void addserverprecheck$cleanupPinger() {
 

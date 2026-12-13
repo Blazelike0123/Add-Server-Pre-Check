@@ -20,10 +20,7 @@ public final class WhiteLoadingDotsWidget extends LoadingDotsWidget {
 
     @Override
     protected void extractWidgetRenderState(
-            GuiGraphicsExtractor graphics,
-            int mouseX,
-            int mouseY,
-            float partialTick
+            GuiGraphicsExtractor graphics
     ) {
         String dots = LoadingDotsText.get(Util.getMillis());
 
